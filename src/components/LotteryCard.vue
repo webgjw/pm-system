@@ -4,7 +4,8 @@ import RollingNumber from './RollingNumber.vue'
 defineProps({
   title: String,
   numbers: Array,
-  colorMap: Array
+  colorMap: Array,
+  pad: Boolean
 })
 </script>
 
@@ -17,6 +18,7 @@ defineProps({
         v-for="(n, i) in numbers"
         :key="i"
         :value="n"
+        :pad="pad"
         :style="{
           background: colorMap?.[i] || '#409eff'
         }"

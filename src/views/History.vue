@@ -1,11 +1,5 @@
 <script setup>
-import { ref, onMounted } from 'vue'
-
-const history = ref([])
-
-onMounted(() => {
-  history.value = JSON.parse(localStorage.getItem('lottery_history') || '[]')
-})
+import { history, typeName } from '../utils/lottery'
 </script>
 
 <template>
@@ -19,11 +13,11 @@ onMounted(() => {
     <div v-else class="list">
       <div
         v-for="(item, index) in history"
-        :key="index"
+        :key="item.id || index"
         class="item"
       >
         <div class="top">
-          <span class="type">{{ item.type }}</span>
+          <span class="type">{{ typeName(item) }}</span>
           <span class="time">{{ item.time }}</span>
         </div>
         <p class="nums">{{ item.numbers }}</p>
@@ -34,9 +28,10 @@ onMounted(() => {
 
 <style scoped>
 .page {
-  padding: 16px;
+  padding: 16px 16px calc(70px + env(safe-area-inset-bottom));
   background: #f5f6fa;
   min-height: 100vh;
+  box-sizing: border-box;
 }
 
 h2 {
@@ -59,7 +54,7 @@ h2 {
   border-radius: 12px;
   padding: 12px;
   margin-bottom: 10px;
-  box-shadow: 0 4px 12px rgba(0,0,0,0.05);
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.05);
 }
 
 .top {

@@ -1,90 +1,36 @@
 <script setup>
-import { ref, reactive, onMounted, onUnmounted } from 'vue'
-import {
-  genSSQ,
-  genDLT,
-  genKL8,
-  genFC3D,
-  genQLC,
-  genPL3,
-  genPL5,
-  genQXC
-} from '../utils/random'
+import { reactive, ref, onMounted, onUnmounted } from 'vue'
 import LotteryCard from '../components/LotteryCard.vue'
+import { groups, lotteries, appendHistory } from '../utils/lottery'
+
+const SHAKE_GAP = 1500
+const SHAKE_THRESHOLD = 25
 
 const activeTab = ref('fc')
+const state = reactive(
+  Object.fromEntries(Object.keys(lotteries).map((id) => [id, null]))
+)
 
-const state = reactive({
-  ssq: null,
-  kl8: null,
-  fc3d: null,
-  qlc: null,
-  dlt: null,
-  pl3: null,
-  pl5: null,
-  qxc: null
-})
-
-function saveHistory(type, data) {
-  let str = ''
-
-  if (Array.isArray(data)) {
-    str = data.join(' ')
-  } 
-  else if (data.red && data.blue) {
-    // 双色球
-    str = `${data.red.join(' ')} + ${data.blue.join(' ')}`
-  }
-  else if (data.front && data.back) {
-    // 大乐透
-    str = `${data.front.join(' ')} + ${data.back.join(' ')}`
-  }
-  else if (data.main && data.special) {
-    // 七乐彩
-    str = `${data.main.join(' ')} + ${data.special.join(' ')}`
-  }
-  else {
-    str = JSON.stringify(data)
-  }
-
-  const list = JSON.parse(localStorage.getItem('lottery_history') || '[]')
-  list.unshift({
-    type,
+function draw(id) {
+  const ticket = lotteries[id]
+  const data = ticket.generate()
+  state[id] = data
+  return {
+    id: `${Date.now()}-${id}`,
+    type: id,
+    name: ticket.name,
     time: new Date().toLocaleString(),
-    numbers: str
-  })
+    numbers: ticket.format(data)
+  }
+}
 
-  localStorage.setItem(
-    'lottery_history',
-    JSON.stringify(list.slice(0, 50))
-  )
+function random(id) {
+  appendHistory([draw(id)])
 }
 
 function randomAll() {
-  if (activeTab.value === 'fc') {
-    state.ssq = genSSQ()
-    saveHistory('ssq', state.ssq)
-    state.kl8 = genKL8()
-    saveHistory('kl8', state.kl8)
-    state.fc3d = genFC3D()
-    saveHistory('fc3d', state.fc3d)
-    state.qlc = genQLC()
-    saveHistory('qlc', state.qlc)
-  } else {
-    state.dlt = genDLT()
-    saveHistory('dlt', state.dlt)
-    state.pl3 = genPL3()
-    saveHistory('pl3', state.pl3)
-    state.pl5 = genPL5()
-    saveHistory('pl5', state.pl5)
-    state.qxc = genQXC()
-    saveHistory('qxc', state.qxc)
-  }
-}
-
-function random(type) {
-  state[type] = eval(`gen${type.toUpperCase()}()`)
-  saveHistory(type, state[type])
+  const group = groups.find((item) => item.id === activeTab.value)
+  appendHistory(group.items.map(draw))
 }
 
 let lastX = 0
@@ -93,22 +39,22 @@ let lastZ = 0
 let shakeTime = 0
 
 function handleShake(event) {
-  const { x, y, z } = event.accelerationIncludingGravity || {}
-  if (!x) return
+  const acc = event.accelerationIncludingGravity
+  if (!acc || acc.x == null || acc.y == null || acc.z == null) return
 
   const delta =
-    Math.abs(x - lastX) +
-    Math.abs(y - lastY) +
-    Math.abs(z - lastZ)
+    Math.abs(acc.x - lastX) +
+    Math.abs(acc.y - lastY) +
+    Math.abs(acc.z - lastZ)
 
-  if (delta > 25 && Date.now() - shakeTime > 1500) {
+  if (delta > SHAKE_THRESHOLD && Date.now() - shakeTime > SHAKE_GAP) {
     shakeTime = Date.now()
     randomAll()
   }
 
-  lastX = x
-  lastY = y
-  lastZ = z
+  lastX = acc.x
+  lastY = acc.y
+  lastZ = acc.z
 }
 
 onMounted(() => {
@@ -122,82 +68,33 @@ onUnmounted(() => {
 
 <template>
   <div class="page">
-    <h1>🎲 彩票机选助手</h1>
+    <h1 v-if="activeTab === 'fc'"><img src="../assets/logo-top.png" alt="logo" width="180" height="36"/></h1>
+    <h1 v-if="activeTab === 'tc'"><img src="../assets/24142036jpil.png" alt="logo" width="180" height="52"/></h1>
 
     <van-tabs v-model:active="activeTab" swipeable>
-      <van-tab title="福利彩票" name="fc">
+      <van-tab
+        v-for="group in groups"
+        :key="group.id"
+        :title="group.title"
+        :name="group.id"
+      >
         <div class="tab-content">
-          <button class="btn" @click="randomAll">一键机选福彩</button>
+          <button class="btn" type="button" @click="randomAll">
+            {{ group.action }}
+          </button>
 
-          <LotteryCard
-            v-if="state.ssq"
-            title="双色球"
-            :numbers="[...state.ssq.red, ...state.ssq.blue]"
-            :colorMap="[...Array(6).fill('#f56c6c'), '#409eff']"
-          />
-          <button class="mini-btn" @click="random('ssq')">机选双色球</button>
-
-          <LotteryCard
-            v-if="state.kl8"
-            title="快乐8"
-            :numbers="state.kl8"
-            :colorMap="Array(10).fill('#722ed1')"
-          />
-          <button class="mini-btn" @click="random('kl8')">机选快乐8</button>
-
-          <LotteryCard
-            v-if="state.fc3d"
-            title="福彩3D"
-            :numbers="state.fc3d"
-            :colorMap="Array(3).fill('#e6a23c')"
-          />
-          <button class="mini-btn" @click="random('fc3d')">机选福彩3D</button>
-
-          <LotteryCard
-            v-if="state.qlc"
-            title="七乐彩"
-            :numbers="[...state.qlc.main, ...state.qlc.special]"
-            :colorMap="[...Array(7).fill('#67c23a'), '#f56c6c']"
-          />
-          <button class="mini-btn" @click="random('qlc')">机选七乐彩</button>
-        </div>
-      </van-tab>
-
-      <van-tab title="体育彩票" name="tc">
-        <div class="tab-content">
-          <button class="btn" @click="randomAll">一键机选体彩</button>
-
-          <LotteryCard
-            v-if="state.dlt"
-            title="大乐透"
-            :numbers="[...state.dlt.front, ...state.dlt.back]"
-            :colorMap="[...Array(5).fill('#e6a23c'), ...Array(2).fill('#67c23a')]"
-          />
-          <button class="mini-btn" @click="random('dlt')">机选大乐透</button>
-
-          <LotteryCard
-            v-if="state.pl3"
-            title="排列三"
-            :numbers="state.pl3"
-            :colorMap="Array(3).fill('#409eff')"
-          />
-          <button class="mini-btn" @click="random('pl3')">机选排列三</button>
-
-          <LotteryCard
-            v-if="state.pl5"
-            title="排列五"
-            :numbers="state.pl5"
-            :colorMap="Array(5).fill('#909399')"
-          />
-          <button class="mini-btn" @click="random('pl5')">机选排列五</button>
-
-          <LotteryCard
-            v-if="state.qxc"
-            title="七星彩"
-            :numbers="state.qxc"
-            :colorMap="Array(7).fill('#b37feb')"
-          />
-          <button class="mini-btn" @click="random('qxc')">机选七星彩</button>
+          <template v-for="id in group.items" :key="id">
+            <LotteryCard
+              v-if="state[id]"
+              :title="lotteries[id].name"
+              :numbers="lotteries[id].numbers(state[id])"
+              :color-map="lotteries[id].colors"
+              :pad="lotteries[id].pad"
+            />
+            <button class="mini-btn" type="button" @click="random(id)">
+              机选{{ lotteries[id].name }}
+            </button>
+          </template>
         </div>
       </van-tab>
     </van-tabs>
@@ -208,6 +105,14 @@ onUnmounted(() => {
 .page {
   background: #f5f6fa;
   min-height: 100vh;
+  padding-bottom: calc(60px + env(safe-area-inset-bottom));
+  box-sizing: border-box;
+}
+h1 {
+  margin: 0;
+  padding: 16px 12px 4px;
+  font-size: 22px;
+  text-align: center;
 }
 .tab-content {
   padding: 12px;
